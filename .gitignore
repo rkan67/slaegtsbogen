@@ -1,0 +1,38 @@
+# Private, installation-specific settings
+/config.php
+/config.local.php
+/.env
+/.env.*
+!/.env.example
+
+# Databases, private family records, uploads and backups
+/data/*
+!/data/.gitignore
+!/data/.htaccess
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.db
+*.db-wal
+*.db-shm
+*.ged
+*.gedcom
+/backup/
+/backups/
+/uploads/
+/exports/
+
+# Local tools and secrets
+*.log
+*.pem
+*.key
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+node_modules/
+vendor/
+__pycache__/
+.pytest_cache/
