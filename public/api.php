@@ -1,0 +1,73 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../bootstrap.php';
+
+header('Content-Type: application/json; charset=utf-8');
+function response(array $body, int $code=200): never {
+    http_response_code($code);
+    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+if (!authenticated()) response(['error'=>'Du er ikke logget ind.'], 401);
+$method = $_SERVER['REQUEST_METHOD'];
+if ($method !== 'GET' && $method !== 'POST') response(['error'=>'Metoden er ikke understøttet.'],405);
+if ($method === 'POST' && !csrf_valid($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) response(['error'=>'Ugyldigt sikkerhedstoken. Genindlæs siden.'],403);
+session_write_close();
+
+function valid_string(mixed $v, int $max=100000): bool {
+    return is_string($v) && strlen($v) <= $max;
+}
+function object_keys(array $v, array $keys): bool {
+    foreach ($keys as $k) if (!array_key_exists($k, $v)) return false;
+    return true;
+}
+function valid_tree(mixed $tree): bool {
+    if (!is_array($tree) || !object_keys($tree,['demo','people','sources','root']) ||
+        !is_bool($tree['demo']) || !valid_string($tree['root'],128) ||
+        !is_array($tree['people']) || !array_is_list($tree['people']) ||
+        !is_array($tree['sources']) || !array_is_list($tree['sources']) ||
+        count($tree['people']) > 50000 || count($tree['sources']) > 50000) return false;
+    $ids = [];
+    $people = $tree['people'];
+    foreach ($people as $p) {
+        if (!is_array($p) || !object_keys($p,['id','name','gender','birth','death','place','deathPlace','occupation','notes','parents','partners'])) return false;
+        foreach (['id','name','gender','birth','death','place','deathPlace','occupation','notes'] as $k) if (!valid_string($p[$k],$k==='id'?128:100000)) return false;
+        if ($p['id']==='' || trim($p['name'])==='' || isset($ids[$p['id']])) return false;
+        foreach (['parents','partners'] as $k) {
+            if (!is_array($p[$k]) || !array_is_list($p[$k])) return false;
+            foreach ($p[$k] as $rel) if (!valid_string($rel,128) || $rel===$p['id']) return false;
+        }
+        $ids[$p['id']] = true;
+    }
+    foreach ($people as $p) foreach (['parents','partners'] as $k) foreach ($p[$k] as $rel) if (!isset($ids[$rel])) return false;
+    if ($tree['root'] !== '' && !isset($ids[$tree['root']])) return false;
+    $sourceIds=[];
+    foreach ($tree['sources'] as $s) {
+        if (!is_array($s) || !object_keys($s,['id','title','type','person','date','url','notes'])) return false;
+        foreach (['id','title','type','person','date','url','notes'] as $k) if (!valid_string($s[$k],in_array($k,['id','person'],true)?128:100000)) return false;
+        if ($s['id']==='' || trim($s['title'])==='' || isset($sourceIds[$s['id']]) || ($s['person']!=='' && !isset($ids[$s['person']]))) return false;
+        $sourceIds[$s['id']]=true;
+    }
+    return true;
+}
+
+try {
+    if ($method==='GET') {
+        $row=$db->query('SELECT revision,payload FROM tree WHERE id=1')->fetch();
+        response(['revision'=>(int)$row['revision'],'tree'=>json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR)]);
+    }
+    if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''),'application/json')) response(['error'=>'Forventede JSON.'],415);
+    if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 10*1024*1024) response(['error'=>'Filen er for stor (maks. 10 MB).'],413);
+    $raw=file_get_contents('php://input',false,null,0,10*1024*1024+1);
+    if ($raw===false || strlen($raw)>10*1024*1024) response(['error'=>'Filen er for stor (maks. 10 MB).'],413);
+    try { $incoming=json_decode($raw,true,512,JSON_THROW_ON_ERROR); }
+    catch (JsonException $ex) { response(['error'=>'Ugyldig JSON.'],400); }
+    if (!is_array($incoming) || !is_int($incoming['revision'] ?? null) || $incoming['revision']<0 || !valid_tree($incoming['tree'] ?? null)) response(['error'=>'Slægtsdata har et ugyldigt format.'],422);
+    $stmt=$db->prepare('UPDATE tree SET revision=revision+1, payload=? WHERE id=1 AND revision=?');
+    $stmt->execute([json_encode($incoming['tree'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$incoming['revision']]);
+    if ($stmt->rowCount()!==1) response(['error'=>'Træet er ændret fra en anden fane eller enhed. Eksportér dine ændringer, og genindlæs.'],409);
+    response(['revision'=>$incoming['revision']+1]);
+} catch(Throwable $ex) {
+    error_log('Slægtsbogen API: '.$ex->getMessage());
+    response(['error'=>'Serveren kunne ikke læse eller gemme slægtstræet.'],500);
+}

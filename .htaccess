@@ -1,0 +1,4 @@
+# Dokumentroden skal pege på public/. Dette er blot ekstra beskyttelse.
+<FilesMatch "^(config|bootstrap)\.php$|^README\.md$">
+    Require all denied
+</FilesMatch>
