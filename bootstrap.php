@@ -38,6 +38,10 @@ try {
     $db->exec('PRAGMA busy_timeout=5000');
     $db->exec('CREATE TABLE IF NOT EXISTS tree (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, payload TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, started INTEGER NOT NULL)');
+    // Version 2 migration is additive. Existing tree and revision are preserved.
+    $db->exec('CREATE TABLE IF NOT EXISTS tree_history (revision INTEGER PRIMARY KEY, saved_at TEXT NOT NULL, payload TEXT NOT NULL)');
+    $db->exec("CREATE TRIGGER IF NOT EXISTS tree_history_before_update BEFORE UPDATE OF payload ON tree BEGIN INSERT OR IGNORE INTO tree_history(revision,saved_at,payload) VALUES(OLD.revision,datetime('now'),OLD.payload); DELETE FROM tree_history WHERE revision NOT IN (SELECT revision FROM tree_history ORDER BY revision DESC LIMIT 50); END");
+    $db->exec('CREATE TABLE IF NOT EXISTS media_files (id TEXT PRIMARY KEY, filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, content BLOB NOT NULL, created TEXT NOT NULL)');
     $initial = json_encode(['demo'=>false,'people'=>[],'sources'=>[],'root'=>''], JSON_THROW_ON_ERROR);
     $stmt = $db->prepare('INSERT OR IGNORE INTO tree(id,revision,payload) VALUES(1,0,?)');
     $stmt->execute([$initial]);
