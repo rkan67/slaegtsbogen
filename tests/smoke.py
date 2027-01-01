@@ -57,6 +57,7 @@ def main():
         tmp = Path(tmp)
         shutil.copytree(ROOT / "public", tmp / "public")
         shutil.copy2(ROOT / "bootstrap.php", tmp)
+        shutil.copy2(ROOT / "tree-store.php", tmp)
         (tmp / "data").mkdir()
         (tmp / "config.php").write_text(
             "<?php return ['password_hash'=>'" + hashed +
@@ -108,6 +109,15 @@ def main():
                     json_request(admin, base, "/users.php", csrf,
                                  dict(action="save", username=name,
                                       password=password, role=role))
+                # No access is given until administrator explicitly grants it.
+                for name, role in (("reader", "reader"), ("editor", "editor")):
+                    json_request(admin, base, "/trees.php", csrf,
+                                 dict(action="grant", id=1, username=name, role=role))
+                separate = json_request(admin, base, "/trees.php", csrf,
+                                        dict(action="create", id=0, name="Andet træ"))["id"]
+                separate_url = f"/api.php?tree={separate}"
+                other_state = json.loads(request(admin, base, separate_url))
+                assert other_state["revision"] == 0 and not other_state["tree"]["people"]
                 reader = opener()
                 rc = login(reader, base, "reader", reader_pw)
                 read_state = json.loads(request(reader, base, "/api.php"))
@@ -117,6 +127,8 @@ def main():
                 request(reader, base, "/users.php", status=403)
                 request(reader, base, "/api.php?history=1", status=403)
                 request(reader, base, "/media.php", b"", {"X-CSRF-Token": rc}, 403)
+                request(reader, base, separate_url, status=403)
+                request(reader, base, f"/media.php?tree={separate}&id={'a'*32}", status=403)
                 editor = opener()
                 ec = login(editor, base, "editor", editor_pw)
                 tree["people"][0]["notes"] = "Fiktivt testnotat"
@@ -124,6 +136,9 @@ def main():
                                      {"revision": 1, "tree": tree})
                 assert saved["revision"] == 2
                 request(editor, base, "/users.php", status=403)
+                request(editor, base, separate_url, status=403)
+                json_request(editor, base, separate_url, ec,
+                             {"revision": 0, "tree": tree}, 403)
                 # A tiny valid PNG, uploaded via multipart and retrieved privately.
                 png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aI9sAAAAASUVORK5CYII=")
                 boundary = secrets.token_hex(16)
@@ -134,6 +149,20 @@ def main():
                                    "X-CSRF-Token": ec}, 201))
                 assert request(editor, base, "/media.php?id="+uploaded["id"]) == png
                 request(anonymous, base, "/media.php?id="+uploaded["id"], status=401)
+                request(admin, base, f"/media.php?tree={separate}&id="+uploaded["id"], status=404)
+                json_request(admin, base, "/trees.php", csrf,
+                             dict(action="grant", id=separate, username="reader", role="reader"))
+                request(reader, base, separate_url)
+                request(reader, base, f"/media.php?tree={separate}&id="+uploaded["id"], status=404)
+                json_request(admin, base, "/trees.php", csrf,
+                             dict(action="revoke", id=separate, username="reader"))
+                request(reader, base, separate_url, status=403)
+                copied = json_request(admin, base, "/trees.php", csrf,
+                                      dict(action="copy_person", id=1, target=separate, person="test1"))
+                assert copied["id"] == separate
+                target_tree = json.loads(request(admin, base, separate_url))["tree"]
+                assert target_tree["people"][0]["name"] == "Fiktiv Testperson"
+                assert target_tree["people"][0]["id"] != "test1"
                 backup = request(admin, base, "/backup.php",
                                  urllib.parse.urlencode({"csrf": csrf}).encode(),
                                  {"Content-Type": "application/x-www-form-urlencoded"})

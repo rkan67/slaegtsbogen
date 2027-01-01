@@ -1,5 +1,15 @@
 # Ændringslog
 
+## 4.0 – flere træer og forskningsværktøjer
+
+- Separate træer med serverbaseret adgang, scoped mediefiler og historik.
+- Additiv SQLite-migration, træ-/enkeltpersonkopiering.
+- Personprofilfaner, forældretyper og individuel kildedokumentation.
+- Panorering, sammenfoldning, minikort, PNG-eksport og op til 20 generationer.
+- Forskningsværktøjer, OpenStreetMap-visning og Docker-installation.
+- Udvidet CI med tests for adgangsisolering.
+
+
 ## 3.0 – GitHub-udgave
 
 - Ren kildekodepakke med config.example.php.

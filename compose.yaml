@@ -1,0 +1,11 @@
+services:
+  slaegtsbogen:
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./config.php:/var/www/slaegtsbogen/config.php:ro
+      - slaegtsbogen_data:/var/www/slaegtsbogen/data
+    restart: unless-stopped
+volumes:
+  slaegtsbogen_data:
