@@ -59,6 +59,7 @@ def main():
         shutil.copy2(ROOT / "bootstrap.php", tmp)
         shutil.copy2(ROOT / "tree-store.php", tmp)
         shutil.copy2(ROOT / "validation.php", tmp)
+
         (tmp / "data").mkdir()
         (tmp / "config.php").write_text(
             "<?php return ['password_hash'=>'" + hashed +

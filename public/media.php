@@ -50,6 +50,7 @@ try {
     $id=bin2hex(random_bytes(16));
     $db->beginTransaction();
     if(!in_array(tree_role($db,$treeId),['admin','editor'],true)){$db->rollBack();json_result(['error'=>'Adgang ændret.'],403);}
+
     $q=$db->prepare("INSERT INTO media_files(id,filename,mime,size,content,created) VALUES(?,?,?,?,?,datetime('now'))");
     $q->bindValue(1,$id);$q->bindValue(2,$name);$q->bindValue(3,$mime);$q->bindValue(4,$size,PDO::PARAM_INT);$q->bindValue(5,$bytes,PDO::PARAM_LOB);$q->execute();
     $db->prepare('INSERT INTO family_tree_media(tree_id,media_id) VALUES(?,?)')->execute([$treeId,$id]);$db->commit();

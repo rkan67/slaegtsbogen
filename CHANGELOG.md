@@ -9,6 +9,7 @@
 - Modeltests, SQLite-test, PHP-valideringstest og udvidet CI.
 - Se CODE_REVIEW.md for teststatus og resterende begrænsninger.
 
+
 ## 4.0 – flere træer og forskningsværktøjer
 
 - Separate træer med serverbaseret adgang, scoped mediefiler og historik.

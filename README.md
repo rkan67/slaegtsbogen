@@ -1,10 +1,12 @@
 # Slægtsbogen 5.0
 
+
 Dansk, selvhostet slægtsforskningsprogram skrevet i PHP, SQLite, HTML,
 CSS og almindelig JavaScript. GitHub-udgaven leveres uden personlige
 adgangskoder, databaser eller familieoplysninger.
 
 ## Opdatering fra 1.0, 2.0, 3.0 eller 4.0
+
 
 1. Stop midlertidigt adgang til appen. Tag en komplet sikkerhedskopi
    af både programfiler, config.php og din eksisterende database.
@@ -15,6 +17,7 @@ adgangskoder, databaser eller familieoplysninger.
 3. Åbn appen med HTTPS og log ind igen (gamle administratorsessioner udløber).
    Ved første request oprettes V5-tabellen ai_usage automatisk. Ved opgradering
    fra før V4 migreres dit gamle
+
    træ, historik, mediefiler og tidligere brugeres adgangsrettigheder til
    et selvstændigt hovedtræ. Migrationen er transaktionel og kører én gang.
 4. Kontrollér data, historiske versioner, billeder og adgangskonti.
@@ -44,6 +47,7 @@ Mappeopbygning:
     bootstrap.php
     tree-store.php
     validation.php
+
     backup-cli.php
     data/                   # private databaser og backups
     public/                 # eneste offentlige dokumentrod
@@ -165,6 +169,7 @@ aktivitetslog og 50 tidligere gemninger pr. træ.
 
 ## Adgangsstyring
 
+
 Administrator opretter brugere under Brugere og tildeler en trærolle
 under Mine slægtstræer. Nye brugere har **ingen træadgang**, før den
 er tildelt. Global læserrolle kan aldrig få redaktørrettigheder.
@@ -217,6 +222,7 @@ GitHub Pages kan ikke afvikle PHP; installér på en PHP-server.
     git add .
     git status
     git commit -m "Slægtsbogen 5.0"
+
     git branch -M main
     git remote add origin https://github.com/DIT-BRUGERNAVN/DIT-REPOSITORY.git
     git push -u origin main
@@ -229,6 +235,7 @@ ejeren kan selv vælge den ønskede licens.
 
 GitHub Actions kører PHP 8.2, 8.3 og 8.4 med pdo_sqlite/fileinfo/curl, PHP/JS
 syntakskontrol, modeltests, valideringstest og smoke test. Testen bruger fiktive data og en isoleret
+
 midlertidig database. Lokalt:
 
     find . -name '*.php' -print0 | xargs -0 -n1 php -l
@@ -245,12 +252,14 @@ midlertidig database. Lokalt:
 JavaScript-model og SQL-scenarier er testet i udviklingsmiljøet.
 PHP-syntakskontrol og PHP-runtime, Docker, live AI og visuel browsertest
 har ikke kunnet køres her.
+
 GitHub-workflow er inkluderet, men endnu ikke kørt. Afprøv derfor
 på en testinstallation før opgradering af en vigtig database.
 Appen er ikke uafhængigt sikkerhedsrevideret.
 
 Begrænsninger: én SQLite-database, ingen MySQL/MariaDB, to-faktor,
 lokal OCR, automatiske arkivsøgninger, automatisk geokodning, fuld
+
 GEDCOM-standard, avanceret sammenlægning af hele træer, familieportal
 eller offline synkronisering. Trægemning maks. 10 MB per træ,
 mediefiler 12 MB per fil. Større træer kan kræve optimering.

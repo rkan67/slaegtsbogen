@@ -20,6 +20,7 @@ session_write_close();
 
 require_once __DIR__.'/../validation.php';
 
+
 try {
     if ($method==='GET') {
         if (isset($_GET['audit'])) response(['audit'=>$db->query('SELECT username,activity,revision,created FROM audit_log ORDER BY id DESC LIMIT 200')->fetchAll()]);
@@ -47,6 +48,7 @@ try {
     if (!is_array($incoming) || !is_int($incoming['revision'] ?? null) || $incoming['revision']<0 || !valid_tree($incoming['tree'] ?? null)) response(['error'=>'Slægtsdata har et ugyldigt format.'],422);
     $db->beginTransaction();
     if(!in_array(tree_role($db,$treeId),['admin','editor'],true)){$db->rollBack();response(['error'=>'Adgangen er ændret.'],403);}
+
     $stmt=$db->prepare('UPDATE family_trees SET revision=revision+1, payload=? WHERE id=? AND revision=?');
     $stmt->execute([json_encode($incoming['tree'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$treeId,$incoming['revision']]);
     if ($stmt->rowCount()!==1) { $db->rollBack(); response(['error'=>'Træet er ændret fra en anden fane eller enhed. Eksportér dine ændringer, og genindlæs.'],409); }
