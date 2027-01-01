@@ -11,6 +11,8 @@ require_once __DIR__.'/tree-store.php';
 if (!is_file(__DIR__ . '/config.php')) {
     fail_page('Slægtsbogen er ikke konfigureret. Kopiér config.example.php til config.php, og vælg en unik administratoradgangskode. Se README.md.');
 }
+// Password changes must take effect even when OPcache does not revalidate files.
+if (function_exists('opcache_invalidate')) opcache_invalidate(__DIR__ . '/config.php', true);
 $config = require __DIR__ . '/config.php';
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($config['behind_https_proxy'] ?? false);
 header('Cache-Control: no-store, private');

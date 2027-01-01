@@ -71,7 +71,9 @@ def main():
         base = f"http://127.0.0.1:{port}"
         with (tmp / "server.log").open("w+") as log:
             server = subprocess.Popen(
-                ["php", "-S", f"127.0.0.1:{port}", "-t", "public"],
+                ["php", "-d", "opcache.enable=1", "-d", "opcache.enable_cli=1",
+                 "-d", "opcache.validate_timestamps=0", "-d", "opcache.file_update_protection=0",
+                 "-S", f"127.0.0.1:{port}", "-t", "public"],
                 cwd=tmp, stdout=log, stderr=log
             )
             try:
@@ -180,12 +182,15 @@ def main():
                 json_request(admin, base, "/users.php", csrf,
                              dict(action="disable", username="reader"))
                 request(reader, base, "/api.php", status=401)
+                new_pw = secrets.token_urlsafe(24)
                 new_hash = subprocess.check_output(
                     ["php","-r","echo password_hash(stream_get_contents(STDIN), PASSWORD_DEFAULT);"],
-                    input=secrets.token_urlsafe(24).encode()).decode()
+                    input=new_pw.encode()).decode()
                 config_file=tmp / "config.php"
                 config_file.write_text(config_file.read_text().replace(hashed,new_hash))
                 request(admin, base, "/api.php", status=401)
+                login(admin, base, "admin", new_pw)
+                request(admin, base, "/api.php")
                 print("PASS: login, CSRF, revision conflicts, cycles, AI access, roles, media, backup, account and password revocation.")
             except Exception:
                 log.seek(0)
