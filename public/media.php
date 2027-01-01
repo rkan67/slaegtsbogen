@@ -8,13 +8,15 @@ function json_result(array $body,int $status=200): never {
 if (!authenticated()) json_result(['error'=>'Log ind først.'],401);
 $method=$_SERVER['REQUEST_METHOD'];
 if ($method==='POST' && !csrf_valid($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) json_result(['error'=>'Ugyldigt sikkerhedstoken.'],403);
-if ($method==='POST' && !can_edit()) json_result(['error'=>'Kun læseadgang.'],403);
+$treeId=requested_tree();$treeRole=tree_role($db,$treeId);
+if($treeRole==='') json_result(['error'=>'Ingen adgang til dette træ.'],403);
+if ($method==='POST' && !in_array($treeRole,['admin','editor'],true)) json_result(['error'=>'Kun læseadgang.'],403);
 session_write_close();
 try {
     if ($method==='GET') {
         $id=$_GET['id'] ?? '';
         if (!is_string($id) || !preg_match('/^[a-f0-9]{32}$/D',$id)) json_result(['error'=>'Ugyldigt fil-id.'],400);
-        $q=$db->prepare('SELECT filename,mime,size,content FROM media_files WHERE id=?'); $q->execute([$id]); $row=$q->fetch();
+        $q=$db->prepare('SELECT f.filename,f.mime,f.size,f.content FROM media_files f JOIN family_tree_media m ON m.media_id=f.id WHERE f.id=? AND m.tree_id=?'); $q->execute([$id,$treeId]); $row=$q->fetch();
         if (!$row) json_result(['error'=>'Filen findes ikke i denne database.'],404);
         header('Content-Type: '.$row['mime']);
         $inline=in_array($row['mime'],['image/jpeg','image/png','image/webp','image/gif','audio/mpeg','audio/wav','audio/x-wav','audio/ogg','video/mp4','video/webm'],true) && !isset($_GET['download']);
@@ -46,7 +48,10 @@ try {
     $name=substr(basename(str_replace('\\','/',$f['name'])),0,240);
     $bytes=file_get_contents($f['tmp_name']); if ($bytes===false) json_result(['error'=>'Kunne ikke læse filen.'],500);
     $id=bin2hex(random_bytes(16));
+    $db->beginTransaction();
+    if(!in_array(tree_role($db,$treeId),['admin','editor'],true)){$db->rollBack();json_result(['error'=>'Adgang ændret.'],403);}
     $q=$db->prepare("INSERT INTO media_files(id,filename,mime,size,content,created) VALUES(?,?,?,?,?,datetime('now'))");
     $q->bindValue(1,$id);$q->bindValue(2,$name);$q->bindValue(3,$mime);$q->bindValue(4,$size,PDO::PARAM_INT);$q->bindValue(5,$bytes,PDO::PARAM_LOB);$q->execute();
+    $db->prepare('INSERT INTO family_tree_media(tree_id,media_id) VALUES(?,?)')->execute([$treeId,$id]);$db->commit();
     json_result(['id'=>$id,'filename'=>$name,'mime'=>$mime,'size'=>$size],201);
-} catch(Throwable $ex) { error_log('Slægtsbogen media: '.$ex->getMessage());json_result(['error'=>'Serveren kunne ikke håndtere filen.'],500); }
+} catch(Throwable $ex) { if($db->inTransaction())$db->rollBack();error_log('Slægtsbogen media: '.$ex->getMessage());json_result(['error'=>'Serveren kunne ikke håndtere filen.'],500); }

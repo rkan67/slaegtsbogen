@@ -57,6 +57,8 @@ def main():
         tmp = Path(tmp)
         shutil.copytree(ROOT / "public", tmp / "public")
         shutil.copy2(ROOT / "bootstrap.php", tmp)
+        shutil.copy2(ROOT / "tree-store.php", tmp)
+        shutil.copy2(ROOT / "validation.php", tmp)
         (tmp / "data").mkdir()
         (tmp / "config.php").write_text(
             "<?php return ['password_hash'=>'" + hashed +
@@ -98,6 +100,13 @@ def main():
                 saved = json_request(admin, base, "/api.php", csrf,
                                      {"revision": 0, "tree": tree})
                 assert saved["revision"] == 1
+                json_request(admin, base, "/ai.php", csrf,
+                             {"task":"extract","text":"Fiktivt testmateriale","media":"","consent":True}, 503)
+                invalid = json.loads(json.dumps(tree))
+                invalid["people"].append(dict(tree["people"][0], id="test2", parents=["test1"]))
+                invalid["people"][0]["parents"] = ["test2"]
+                json_request(admin, base, "/api.php", csrf,
+                             {"revision":1, "tree":invalid}, 422)
                 json_request(admin, base, "/api.php", csrf,
                              {"revision": 0, "tree": tree}, 409)
                 json_request(admin, base, "/api.php", "bad-token",
@@ -108,6 +117,15 @@ def main():
                     json_request(admin, base, "/users.php", csrf,
                                  dict(action="save", username=name,
                                       password=password, role=role))
+                # No access is given until administrator explicitly grants it.
+                for name, role in (("reader", "reader"), ("editor", "editor")):
+                    json_request(admin, base, "/trees.php", csrf,
+                                 dict(action="grant", id=1, username=name, role=role))
+                separate = json_request(admin, base, "/trees.php", csrf,
+                                        dict(action="create", id=0, name="Andet træ"))["id"]
+                separate_url = f"/api.php?tree={separate}"
+                other_state = json.loads(request(admin, base, separate_url))
+                assert other_state["revision"] == 0 and not other_state["tree"]["people"]
                 reader = opener()
                 rc = login(reader, base, "reader", reader_pw)
                 read_state = json.loads(request(reader, base, "/api.php"))
@@ -115,8 +133,12 @@ def main():
                 json_request(reader, base, "/api.php", rc,
                              {"revision": 1, "tree": tree}, 403)
                 request(reader, base, "/users.php", status=403)
+                json_request(reader, base, "/ai.php", rc,
+                             {"task":"extract","text":"Fiktivt testmateriale","media":"","consent":True}, 403)
                 request(reader, base, "/api.php?history=1", status=403)
                 request(reader, base, "/media.php", b"", {"X-CSRF-Token": rc}, 403)
+                request(reader, base, separate_url, status=403)
+                request(reader, base, f"/media.php?tree={separate}&id={'a'*32}", status=403)
                 editor = opener()
                 ec = login(editor, base, "editor", editor_pw)
                 tree["people"][0]["notes"] = "Fiktivt testnotat"
@@ -124,6 +146,9 @@ def main():
                                      {"revision": 1, "tree": tree})
                 assert saved["revision"] == 2
                 request(editor, base, "/users.php", status=403)
+                request(editor, base, separate_url, status=403)
+                json_request(editor, base, separate_url, ec,
+                             {"revision": 0, "tree": tree}, 403)
                 # A tiny valid PNG, uploaded via multipart and retrieved privately.
                 png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aI9sAAAAASUVORK5CYII=")
                 boundary = secrets.token_hex(16)
@@ -134,6 +159,20 @@ def main():
                                    "X-CSRF-Token": ec}, 201))
                 assert request(editor, base, "/media.php?id="+uploaded["id"]) == png
                 request(anonymous, base, "/media.php?id="+uploaded["id"], status=401)
+                request(admin, base, f"/media.php?tree={separate}&id="+uploaded["id"], status=404)
+                json_request(admin, base, "/trees.php", csrf,
+                             dict(action="grant", id=separate, username="reader", role="reader"))
+                request(reader, base, separate_url)
+                request(reader, base, f"/media.php?tree={separate}&id="+uploaded["id"], status=404)
+                json_request(admin, base, "/trees.php", csrf,
+                             dict(action="revoke", id=separate, username="reader"))
+                request(reader, base, separate_url, status=403)
+                copied = json_request(admin, base, "/trees.php", csrf,
+                                      dict(action="copy_person", id=1, target=separate, person="test1"))
+                assert copied["id"] == separate
+                target_tree = json.loads(request(admin, base, separate_url))["tree"]
+                assert target_tree["people"][0]["name"] == "Fiktiv Testperson"
+                assert target_tree["people"][0]["id"] != "test1"
                 backup = request(admin, base, "/backup.php",
                                  urllib.parse.urlencode({"csrf": csrf}).encode(),
                                  {"Content-Type": "application/x-www-form-urlencoded"})
@@ -141,7 +180,13 @@ def main():
                 json_request(admin, base, "/users.php", csrf,
                              dict(action="disable", username="reader"))
                 request(reader, base, "/api.php", status=401)
-                print("PASS: login, CSRF, revision conflicts, roles, media, backup, account revocation.")
+                new_hash = subprocess.check_output(
+                    ["php","-r","echo password_hash(stream_get_contents(STDIN), PASSWORD_DEFAULT);"],
+                    input=secrets.token_urlsafe(24).encode()).decode()
+                config_file=tmp / "config.php"
+                config_file.write_text(config_file.read_text().replace(hashed,new_hash))
+                request(admin, base, "/api.php", status=401)
+                print("PASS: login, CSRF, revision conflicts, cycles, AI access, roles, media, backup, account and password revocation.")
             except Exception:
                 log.seek(0)
                 print(log.read())

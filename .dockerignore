@@ -1,0 +1,12 @@
+.git
+.github
+config.php
+config.local.php
+.env
+data
+tests
+*.sqlite
+*.db
+*.zip
+*.ged
+*.gedcom

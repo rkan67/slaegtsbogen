@@ -10,4 +10,9 @@ return [
     'require_https' => true,
     // Only true if a trusted reverse proxy enforces HTTPS.
     'behind_https_proxy' => false,
+    // Optional OpenAI integration, disabled by default. Use a private environment
+    // variable OPENAI_API_KEY or set ai_api_key in your private config.php.
+    'ai_enabled' => false,
+    'ai_model' => '', // A Responses API model with image capability if needed.
+    'ai_api_key' => '',
 ];

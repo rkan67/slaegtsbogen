@@ -7,6 +7,7 @@ function fail_page(string $message, int $code = 503): never {
     echo '<!doctype html><html lang="da"><meta charset="utf-8"><title>Slægtsbogen</title><h1>Slægtsbogen</h1><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p></html>';
     exit;
 }
+require_once __DIR__.'/tree-store.php';
 if (!is_file(__DIR__ . '/config.php')) {
     fail_page('Slægtsbogen er ikke konfigureret. Kopiér config.example.php til config.php, og vælg en unik administratoradgangskode. Se README.md.');
 }
@@ -16,7 +17,7 @@ header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 if (($config['require_https'] ?? true) && !$https) fail_page('HTTPS er påkrævet. Åbn appen med https://.', 403);
 if (!is_string($config['password_hash'] ?? null) || !is_string($config['password'] ?? null) ||
     ($config['password_hash'] === '' && strlen($config['password']) < 16)) {
@@ -39,6 +40,7 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
     ]);
     $db->exec('PRAGMA busy_timeout=5000');
+    $db->exec('CREATE TABLE IF NOT EXISTS ai_usage (username TEXT PRIMARY KEY, attempts INTEGER NOT NULL, started INTEGER NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS tree (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, payload TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, started INTEGER NOT NULL)');
     // Version 2 migration is additive. Existing tree and revision are preserved.
@@ -50,6 +52,7 @@ try {
     $initial = json_encode(['demo'=>false,'people'=>[],'sources'=>[],'root'=>''], JSON_THROW_ON_ERROR);
     $stmt = $db->prepare('INSERT OR IGNORE INTO tree(id,revision,payload) VALUES(1,0,?)');
     $stmt->execute([$initial]);
+    migrate_trees($db);
 } catch (Throwable $e) {
     error_log('Slægtsbogen database: ' . $e->getMessage());
     fail_page('Databasen kunne ikke åbnes. Kontrollér skriverettigheder til den private data-mappe.');
@@ -76,7 +79,10 @@ if (!empty($_SESSION['authenticated'])) {
             $_SESSION=[]; session_regenerate_id(true); $_SESSION['csrf']=bin2hex(random_bytes(32));
         } else $_SESSION['role']=$account['role'];
     } else {
-        $_SESSION['username']='admin'; $_SESSION['role']='admin';
+        $version=admin_auth_version($config);
+        if (!is_string($_SESSION['auth_version']??null)||!hash_equals($version,$_SESSION['auth_version'])) {
+            $_SESSION=[];session_regenerate_id(true);$_SESSION['csrf']=bin2hex(random_bytes(32));
+        }else{$_SESSION['username']='admin';$_SESSION['role']='admin';}
     }
     if (!empty($_SESSION['authenticated'])) $_SESSION['last_activity']=time();
 }
@@ -95,3 +101,5 @@ function audit(PDO $db,string $username,string $activity,?int $revision=null): v
     $q->execute([$username,$activity,$revision]);
     $db->exec('DELETE FROM audit_log WHERE id NOT IN (SELECT id FROM audit_log ORDER BY id DESC LIMIT 1000)');
 }
+
+function admin_auth_version(array $config):string {return hash('sha256',($config['password_hash']??'').'|'.($config['password']??''));}
