@@ -1,17 +1,23 @@
-# Slægtsbogen 4.0
+# Slægtsbogen 5.0
+
 
 Dansk, selvhostet slægtsforskningsprogram skrevet i PHP, SQLite, HTML,
 CSS og almindelig JavaScript. GitHub-udgaven leveres uden personlige
 adgangskoder, databaser eller familieoplysninger.
 
-## Opdatering fra 1.0, 2.0 eller 3.0
+## Opdatering fra 1.0, 2.0, 3.0 eller 4.0
+
 
 1. Stop midlertidigt adgang til appen. Tag en komplet sikkerhedskopi
    af både programfiler, config.php og din eksisterende database.
 2. Udpak den nye version og kopiér de nye public/-filer samt bootstrap.php,
-   tree-store.php og backup-cli.php til din eksisterende installation.
+   tree-store.php, validation.php og backup-cli.php til din eksisterende installation.
+   Opdatér også beskyttelsesfilerne (.htaccess), hvis du bruger Apache.
    **Behold config.php og data/-mappen.** Overskriv ikke databasen.
-3. Åbn appen med HTTPS og log ind. Ved første request migreres dit gamle
+3. Åbn appen med HTTPS og log ind igen (gamle administratorsessioner udløber).
+   Ved første request oprettes V5-tabellen ai_usage automatisk. Ved opgradering
+   fra før V4 migreres dit gamle
+
    træ, historik, mediefiler og tidligere brugeres adgangsrettigheder til
    et selvstændigt hovedtræ. Migrationen er transaktionel og kører én gang.
 4. Kontrollér data, historiske versioner, billeder og adgangskonti.
@@ -40,6 +46,8 @@ Mappeopbygning:
     config.php              # oprettes privat og gitignored
     bootstrap.php
     tree-store.php
+    validation.php
+
     backup-cli.php
     data/                   # private databaser og backups
     public/                 # eneste offentlige dokumentrod
@@ -80,6 +88,50 @@ skal du konfigurere egen HTTPS reverse proxy og passende
 serverindstillinger; udbred ikke den lokale HTTP-port på internettet.
 Docker-pakken er medleveret, men image er ikke bygget i testmiljøet.
 
+## Nyt i version 5.0
+
+- **Dokumentanalyse:** opret, redigér, søg og godkend dokumentnotater,
+  knyt dem til personer og billeder, og kopiér godkendte noter til
+  forskningscenteret. Lokale tekstmønstre finder mulige datoer, årstal
+  og relevante linjer uden at sende noget til en ekstern tjeneste.
+- **Datakontrol:** registrerer mulige kalenderfejl, usædvanlige
+  forældrealder, modstridende datoer, ensidige partnerrelationer og
+  utilstrækkelig dokumentation.
+- **Dubletsøgning:** sammenligner normaliserede navne, årstal og
+  fødesteder. Resultater er forslag, aldrig automatiske sammenlægninger.
+- **Slægtskabsberegning:** nærmeste fælles registrerede ane, afstand
+  og relationstype. Biologiske og uklassificerede relationer medregnes;
+  adoptiv-, pleje- og stedforældre medregnes ikke i denne beregning.
+- **Valgfri AI:** kladder til transskription, oversættelse, faktaudtræk,
+  biografi og forskningsforslag. Ingen automatisk ændring af persondata.
+- **Kodekvalitet:** strengere validering i PHP og JavaScript,
+  cyklusbeskyttelse, oprydning i kildereferencer, sessionsbeskyttelse,
+  forbedret GEDCOM-import og regressionstests. Se CODE_REVIEW.md.
+
+### Valgfri AI-integration (kun administrator)
+
+Alt andet fungerer med AI slået fra. Hvis du ønsker at anvende AI, tilføj
+følgende indstillinger til det eksisterende array i din private config.php:
+
+    'ai_enabled' => true,
+    'ai_model' => 'DIN_MODEL',
+    'ai_api_key' => '',
+
+Vælg en model, der er tilgængelig på din OpenAI API-konto, med
+billedinput hvis du vil analysere billeder. Sæt OPENAI_API_KEY i serverens
+private miljø, eller angiv nøglen i den private config.php. PHP curl skal
+være aktiveret. Nøglen må aldrig lægges i GitHub eller i frontend-kode.
+En API-konto og mulig API-betaling er adskilt fra denne app.
+
+På dokumentanalyse-siden vælger du en opgave, tekst og eventuelt ét JPG-,
+PNG- eller WebP-billede (maks. 4 MB). Der sendes kun det valgte materiale
+efter en udtrykkelig bekræftelse; svar vises som redigerbare kladder.
+Serveren begrænser forespørgsler til 10 pr. time og 20 KB tekst pr.
+forespørgsel. Tjenesten er ekstern: send ikke fortrolige personoplysninger
+eller materiale, du ikke har ret til at dele. Selv godkendte resultater
+bør kontrolleres mod originalkilden. Der foretages ikke automatisk OCR
+lokalt; faktatjekket bruger kun tekstmønstre. Ingen live API-kald er testet.
+
 ## Nyt i version 4.0
 
 - **Flere separate slægtstræer.** Opret, omdøb, skift og kopiér hele træer.
@@ -116,6 +168,7 @@ personrapporter, koordinatplot, papirkurv, dubletsammenlægning,
 aktivitetslog og 50 tidligere gemninger pr. træ.
 
 ## Adgangsstyring
+
 
 Administrator opretter brugere under Brugere og tildeler en trærolle
 under Mine slægtstræer. Nye brugere har **ingen træadgang**, før den
@@ -168,7 +221,8 @@ GitHub Pages kan ikke afvikle PHP; installér på en PHP-server.
     git init
     git add .
     git status
-    git commit -m "Slægtsbogen 4.0"
+    git commit -m "Slægtsbogen 5.0"
+
     git branch -M main
     git remote add origin https://github.com/DIT-BRUGERNAVN/DIT-REPOSITORY.git
     git push -u origin main
@@ -179,8 +233,9 @@ ejeren kan selv vælge den ønskede licens.
 
 ## Test og begrænsninger
 
-GitHub Actions kører PHP 8.2, 8.3 og 8.4 med pdo_sqlite/fileinfo, PHP/JS
-syntax checks og smoke test. Testen bruger fiktive data og en isoleret
+GitHub Actions kører PHP 8.2, 8.3 og 8.4 med pdo_sqlite/fileinfo/curl, PHP/JS
+syntakskontrol, modeltests, valideringstest og smoke test. Testen bruger fiktive data og en isoleret
+
 midlertidig database. Lokalt:
 
     find . -name '*.php' -print0 | xargs -0 -n1 php -l
@@ -188,16 +243,23 @@ midlertidig database. Lokalt:
     node --check public/v2.js
     node --check public/v3.js
     node --check public/v4.js
+    node --check public/v5.js
+    node tests/models.cjs
+    python3 tests/sql-model.py
+    php tests/validation-test.php
     python3 tests/smoke.py
 
 JavaScript-model og SQL-scenarier er testet i udviklingsmiljøet.
-PHP-runtime, Docker og visuel browsertest har ikke kunnet køres her.
+PHP-syntakskontrol og PHP-runtime, Docker, live AI og visuel browsertest
+har ikke kunnet køres her.
+
 GitHub-workflow er inkluderet, men endnu ikke kørt. Afprøv derfor
 på en testinstallation før opgradering af en vigtig database.
 Appen er ikke uafhængigt sikkerhedsrevideret.
 
 Begrænsninger: én SQLite-database, ingen MySQL/MariaDB, to-faktor,
-AI, automatiske arkivsøgninger, automatisk geokodning, fuld
+lokal OCR, automatiske arkivsøgninger, automatisk geokodning, fuld
+
 GEDCOM-standard, avanceret sammenlægning af hele træer, familieportal
 eller offline synkronisering. Trægemning maks. 10 MB per træ,
 mediefiler 12 MB per fil. Større træer kan kræve optimering.

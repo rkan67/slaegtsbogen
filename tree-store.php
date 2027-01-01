@@ -40,9 +40,10 @@ function tree_role(PDO $db,int $id):string {
     if (is_admin()) {
         $q=$db->prepare('SELECT 1 FROM family_trees WHERE id=?');$q->execute([$id]);return $q->fetchColumn()?'admin':'';
     }
-    $q=$db->prepare('SELECT a.role FROM family_tree_access a JOIN family_trees t ON t.id=a.tree_id WHERE a.tree_id=? AND a.username=?');
-    $q->execute([$id,$_SESSION['username']]);$role=$q->fetchColumn();
-    return !$role?'':(current_role()==='reader'?'reader':(string)$role);
+    $q=$db->prepare('SELECT a.role AS tree_role,u.role AS global_role FROM family_tree_access a JOIN family_trees t ON t.id=a.tree_id JOIN users u ON u.username=a.username WHERE a.tree_id=? AND a.username=? AND u.enabled=1 AND u.generation=?');
+    $q->execute([$id,$_SESSION['username'],(int)($_SESSION['generation']??0)]);$row=$q->fetch();
+    return !$row?'':($row['global_role']==='reader'?'reader':(string)$row['tree_role']);
+
 }
 function empty_tree(): string {
     return json_encode(['demo'=>false,'people'=>[],'sources'=>[],'root'=>''],JSON_THROW_ON_ERROR);

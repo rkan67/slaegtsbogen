@@ -11,6 +11,8 @@ require_once __DIR__.'/tree-store.php';
 if (!is_file(__DIR__ . '/config.php')) {
     fail_page('Slægtsbogen er ikke konfigureret. Kopiér config.example.php til config.php, og vælg en unik administratoradgangskode. Se README.md.');
 }
+// Password changes must take effect even when OPcache does not revalidate files.
+if (function_exists('opcache_invalidate')) opcache_invalidate(__DIR__ . '/config.php', true);
 $config = require __DIR__ . '/config.php';
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($config['behind_https_proxy'] ?? false);
 header('Cache-Control: no-store, private');
@@ -40,6 +42,7 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
     ]);
     $db->exec('PRAGMA busy_timeout=5000');
+    $db->exec('CREATE TABLE IF NOT EXISTS ai_usage (username TEXT PRIMARY KEY, attempts INTEGER NOT NULL, started INTEGER NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS tree (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, payload TEXT NOT NULL)');
     $db->exec('CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT PRIMARY KEY, attempts INTEGER NOT NULL, started INTEGER NOT NULL)');
     // Version 2 migration is additive. Existing tree and revision are preserved.
@@ -78,7 +81,10 @@ if (!empty($_SESSION['authenticated'])) {
             $_SESSION=[]; session_regenerate_id(true); $_SESSION['csrf']=bin2hex(random_bytes(32));
         } else $_SESSION['role']=$account['role'];
     } else {
-        $_SESSION['username']='admin'; $_SESSION['role']='admin';
+        $version=admin_auth_version($config);
+        if (!is_string($_SESSION['auth_version']??null)||!hash_equals($version,$_SESSION['auth_version'])) {
+            $_SESSION=[];session_regenerate_id(true);$_SESSION['csrf']=bin2hex(random_bytes(32));
+        }else{$_SESSION['username']='admin';$_SESSION['role']='admin';}
     }
     if (!empty($_SESSION['authenticated'])) $_SESSION['last_activity']=time();
 }
@@ -97,3 +103,5 @@ function audit(PDO $db,string $username,string $activity,?int $revision=null): v
     $q->execute([$username,$activity,$revision]);
     $db->exec('DELETE FROM audit_log WHERE id NOT IN (SELECT id FROM audit_log ORDER BY id DESC LIMIT 1000)');
 }
+
+function admin_auth_version(array $config):string {return hash('sha256',($config['password_hash']??'').'|'.($config['password']??''));}

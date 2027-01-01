@@ -58,6 +58,8 @@ def main():
         shutil.copytree(ROOT / "public", tmp / "public")
         shutil.copy2(ROOT / "bootstrap.php", tmp)
         shutil.copy2(ROOT / "tree-store.php", tmp)
+        shutil.copy2(ROOT / "validation.php", tmp)
+
         (tmp / "data").mkdir()
         (tmp / "config.php").write_text(
             "<?php return ['password_hash'=>'" + hashed +
@@ -70,7 +72,9 @@ def main():
         base = f"http://127.0.0.1:{port}"
         with (tmp / "server.log").open("w+") as log:
             server = subprocess.Popen(
-                ["php", "-S", f"127.0.0.1:{port}", "-t", "public"],
+                ["php", "-d", "opcache.enable=1", "-d", "opcache.enable_cli=1",
+                 "-d", "opcache.validate_timestamps=0", "-d", "opcache.file_update_protection=0",
+                 "-S", f"127.0.0.1:{port}", "-t", "public"],
                 cwd=tmp, stdout=log, stderr=log
             )
             try:
@@ -99,6 +103,13 @@ def main():
                 saved = json_request(admin, base, "/api.php", csrf,
                                      {"revision": 0, "tree": tree})
                 assert saved["revision"] == 1
+                json_request(admin, base, "/ai.php", csrf,
+                             {"task":"extract","text":"Fiktivt testmateriale","media":"","consent":True}, 503)
+                invalid = json.loads(json.dumps(tree))
+                invalid["people"].append(dict(tree["people"][0], id="test2", parents=["test1"]))
+                invalid["people"][0]["parents"] = ["test2"]
+                json_request(admin, base, "/api.php", csrf,
+                             {"revision":1, "tree":invalid}, 422)
                 json_request(admin, base, "/api.php", csrf,
                              {"revision": 0, "tree": tree}, 409)
                 json_request(admin, base, "/api.php", "bad-token",
@@ -125,6 +136,8 @@ def main():
                 json_request(reader, base, "/api.php", rc,
                              {"revision": 1, "tree": tree}, 403)
                 request(reader, base, "/users.php", status=403)
+                json_request(reader, base, "/ai.php", rc,
+                             {"task":"extract","text":"Fiktivt testmateriale","media":"","consent":True}, 403)
                 request(reader, base, "/api.php?history=1", status=403)
                 request(reader, base, "/media.php", b"", {"X-CSRF-Token": rc}, 403)
                 request(reader, base, separate_url, status=403)
@@ -170,7 +183,16 @@ def main():
                 json_request(admin, base, "/users.php", csrf,
                              dict(action="disable", username="reader"))
                 request(reader, base, "/api.php", status=401)
-                print("PASS: login, CSRF, revision conflicts, roles, media, backup, account revocation.")
+                new_pw = secrets.token_urlsafe(24)
+                new_hash = subprocess.check_output(
+                    ["php","-r","echo password_hash(stream_get_contents(STDIN), PASSWORD_DEFAULT);"],
+                    input=new_pw.encode()).decode()
+                config_file=tmp / "config.php"
+                config_file.write_text(config_file.read_text().replace(hashed,new_hash))
+                request(admin, base, "/api.php", status=401)
+                login(admin, base, "admin", new_pw)
+                request(admin, base, "/api.php")
+                print("PASS: login, CSRF, revision conflicts, cycles, AI access, roles, media, backup, account and password revocation.")
             except Exception:
                 log.seek(0)
                 print(log.read())
