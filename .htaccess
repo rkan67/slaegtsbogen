@@ -1,4 +1,4 @@
 # Dokumentroden skal pege på public/. Dette er blot ekstra beskyttelse.
-<FilesMatch "^(config|config\.example|config\.local|bootstrap|backup-cli)\.php$|^README\.md$">
+<FilesMatch "^(config|config\.example|config\.local|bootstrap|backup-cli|tree-store)\.php$|^README\.md$">
     Require all denied
 </FilesMatch>

@@ -7,6 +7,7 @@ function fail_page(string $message, int $code = 503): never {
     echo '<!doctype html><html lang="da"><meta charset="utf-8"><title>Slægtsbogen</title><h1>Slægtsbogen</h1><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p></html>';
     exit;
 }
+require_once __DIR__.'/tree-store.php';
 if (!is_file(__DIR__ . '/config.php')) {
     fail_page('Slægtsbogen er ikke konfigureret. Kopiér config.example.php til config.php, og vælg en unik administratoradgangskode. Se README.md.');
 }
@@ -16,7 +17,7 @@ header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 if (($config['require_https'] ?? true) && !$https) fail_page('HTTPS er påkrævet. Åbn appen med https://.', 403);
 if (!is_string($config['password_hash'] ?? null) || !is_string($config['password'] ?? null) ||
     ($config['password_hash'] === '' && strlen($config['password']) < 16)) {
@@ -50,6 +51,7 @@ try {
     $initial = json_encode(['demo'=>false,'people'=>[],'sources'=>[],'root'=>''], JSON_THROW_ON_ERROR);
     $stmt = $db->prepare('INSERT OR IGNORE INTO tree(id,revision,payload) VALUES(1,0,?)');
     $stmt->execute([$initial]);
+    migrate_trees($db);
 } catch (Throwable $e) {
     error_log('Slægtsbogen database: ' . $e->getMessage());
     fail_page('Databasen kunne ikke åbnes. Kontrollér skriverettigheder til den private data-mappe.');

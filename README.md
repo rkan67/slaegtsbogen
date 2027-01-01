@@ -1,241 +1,203 @@
-# Slægtsbogen 3.0 – selvhostet PHP-udgave (GitHub)
+# Slægtsbogen 4.0
 
-Dansksproget slægtsforskningsprogram til din egen webserver.
-Alle data ligger i din private SQLite-database. Ingen abonnement, Composer,
-Node.js eller eksterne API-nøgler er nødvendige.
+Dansk, selvhostet slægtsforskningsprogram skrevet i PHP, SQLite, HTML,
+CSS og almindelig JavaScript. GitHub-udgaven leveres uden personlige
+adgangskoder, databaser eller familieoplysninger.
 
-## Opdatering fra 1.0 eller 2.0 – bevar data
+## Opdatering fra 1.0, 2.0 eller 3.0
 
-1. Tag sikkerhedskopi af hele den eksisterende installation og især
-   config.php og data/slaegtsbogen.sqlite. Stop midlertidigt adgang til appen.
-2. Udpak den nye ZIP. Kopiér den nye bootstrap.php, backup-cli.php og
-   samtlige nye filer i public/ til din eksisterende installation.
-3. **Behold din eksisterende config.php og data/-mappe.** De må ikke
-   overskrives. Nye tabeller oprettes automatisk, uden at det eksisterende
-   træ eller mediefiler ændres.
-4. Genåbn appen med Ctrl+F5, log ind som admin (eller lad brugernavn stå
-   tomt), og kontrollér dine data. Brug den eksisterende adgangskode.
-5. Tag en ny komplet SQLite-backup efter en succesfuld opgradering.
+1. Stop midlertidigt adgang til appen. Tag en komplet sikkerhedskopi
+   af både programfiler, config.php og din eksisterende database.
+2. Udpak den nye version og kopiér de nye public/-filer samt bootstrap.php,
+   tree-store.php og backup-cli.php til din eksisterende installation.
+   **Behold config.php og data/-mappen.** Overskriv ikke databasen.
+3. Åbn appen med HTTPS og log ind. Ved første request migreres dit gamle
+   træ, historik, mediefiler og tidligere brugeres adgangsrettigheder til
+   et selvstændigt hovedtræ. Migrationen er transaktionel og kører én gang.
+4. Kontrollér data, historiske versioner, billeder og adgangskonti.
+   Genindlæs browseren (Ctrl+F5) efter opgradering.
+5. Tag en ny komplet backup.
 
-GitHub-udgaven er en ren kildekodepakke uden personlige adgangskoder, adgangskodehashes, databaser eller familieoplysninger. Ved opgradering bevares din private config.php.
+De gamle enkelttræstabeller er bevaret til inspektion, men V4 skriver til
+de nye trætabeller. En nedgradering ved blot at kopiere gamle programfiler
+tilbage vil derfor ikke vise nye V4-ændringer. Gendan i stedet din
+backup fra før opgraderingen, hvis du vil rulle tilbage.
 
 ## Ny installation
 
 ### Krav
 
-- PHP 8.2+, PDO, pdo_sqlite; fileinfo til upload.
+- PHP 8.2 eller nyere med PDO, pdo_sqlite og fileinfo til upload.
 - SQLite 3.27+ til komplet databasebackup.
-- Apache eller nginx med PHP-FPM, eller anden PHP-kompatibel webserver.
-- HTTPS og en moderne browser med JavaScript.
-- PHP skal kunne skrive til den private data/-mappe.
-- Filupload: upload_max_filesize mindst 12M og post_max_size mindst 14M
-  for fuld uploadgrænse. memory_limit mindst 128M anbefales.
+- PHP-kompatibel webserver, HTTPS og moderne browser.
+- PHP skal kunne skrive til data/-mappen uden for dokumentroden.
+- Ved upload på op til 12 MB: upload_max_filesize mindst 12M,
+  post_max_size mindst 14M og memory_limit mindst 128M anbefales.
 
 Mappeopbygning:
 
-    slaegtsbogen-php/
-        config.example.php        <- offentlig skabelon
-        config.php                <- privat, oprettes lokalt (gitignored)
-        bootstrap.php
-        backup-cli.php
-        README.md
-        data/                     <- private database og backups
-        public/                   <- eneste offentlige dokumentrod
-            index.php
-            api.php
-            media.php
-            backup.php
-            users.php
-            app.js
-            v2.js
-            v3.js
-            style.css
+    config.example.php      # offentlig skabelon
+    config.php              # oprettes privat og gitignored
+    bootstrap.php
+    tree-store.php
+    backup-cli.php
+    data/                   # private databaser og backups
+    public/                 # eneste offentlige dokumentrod
+    tests/
+    .github/workflows/ci.yml
 
-1. Upload mappen til din server.
-2. Sæt dokumentroden til slaegtsbogen-php/public/.
-3. Kopiér config.example.php til config.php på serveren. Generér et
-   personligt password_hash (se nedenfor). Commit aldrig config.php.
-4. Kontrollér ret til at skrive i data/. Giv ikke 777-rettigheder.
-5. Besøg dit domæne via HTTPS og log ind med brugernavnet admin (eller
-   lad brugernavnet stå tomt) og den kode, du selv har valgt.
+1. Upload filerne, og sæt serverens dokumentrod til public/.
+2. Kopiér config.example.php til config.php (aldrig commit til Git).
+3. Vælg en unik administratoradgangskode. Generér et sikkert hash via Bash:
 
-Ved delt hosting kan public/-filerne placeres direkte i public_html/,
-mens bootstrap.php, config.php, backup-cli.php og data/ placeres én
-mappe over public_html/. Kun public/-filerne må være webtilgængelige.
-Appen nægter at starte hvis konfiguration eller data ligger under den
-offentlige dokumentrod.
+       read -r -s -p "Vælg adgangskode: " PW; printf '\n'
+       printf '%s' "$PW" | php -r 'echo password_hash(stream_get_contents(STDIN), PASSWORD_DEFAULT), PHP_EOL;'
+       unset PW
 
-## Adgang og brugere
+   Indsæt resultatet i password_hash i config.php. Lad password være tomt.
+   Hvis PHP-kommandolinjen ikke findes, kan du sætte en unik kode på
+   mindst 16 tegn i det private password-felt (hash anbefales).
+4. Sørg for nødvendige skriverettigheder til data/. Giv ikke 777.
+5. Åbn domænet via HTTPS, log ind som admin (eller tomt brugernavn).
 
-Ved opgradering bevares den eksisterende adgangskode. Ved ny installation skal du selv konfigurere den. Administrator opretter nye brugere i menuen Brugere.
+På delt hosting kan public/-filerne placeres i public_html/, mens
+config.php, bootstrap.php, tree-store.php, backup-cli.php og data/
+placeres én mappe over. Appen afviser offentligt tilgængelige
+konfigurations- og datamapper. Bevar require_https=true på internet,
+medmindre du tester lokalt. Ved en betroet reverse proxy, der reelt
+håndhæver HTTPS, kan behind_https_proxy sættes til true.
 
-- admin: ejerkonto med konfigureret adgangskode, fuld adgang.
-- Redaktør: kan læse og redigere hele træet og tilføje filer.
-- Læser: kan se hele træet, filer og rapporter, men ikke ændre data via API.
-- Administrator alene: brugerkonti, ændringshistorik, aktivitetslog og
-  komplet SQLite-backup.
+## Docker (valgfri installation)
 
-Konti kan deaktiveres; ændring af konto/adgangskode gør gamle sessioner
-ugyldige ved næste request. Adgangskoder til nye konti skal være 16–72
-bytes. Adgangskontrollen håndhæves også i PHP, ikke kun i brugerfladen.
+Kopiér config.example.php til config.php og vælg en unik adgangskode,
+som beskrevet ovenfor. Til lokal test sæt require_https=false.
 
-**Bemærk:** alle tildelte brugere kan se levende personers oplysninger,
-papirkurvens underliggende trædata og mediefiler i databasen. Invitér
-kun betroede personer. Der er ikke offentlig gæsteadgang, skjulning
-pr. person, tofaktorgodkendelse eller separate træer i version 3.
+    docker compose up -d --build
 
-Ved ny installation eller ændring af admin-adgangskoden, generér et hash i Bash:
+Besøg http://127.0.0.1:8080. Docker Compose binder kun til loopback, og
+bruger en persistent navngiven volume til databasen. Til internetadgang
+skal du konfigurere egen HTTPS reverse proxy og passende
+serverindstillinger; udbred ikke den lokale HTTP-port på internettet.
+Docker-pakken er medleveret, men image er ikke bygget i testmiljøet.
 
-    read -r -s -p "Vælg adgangskode: " PW; printf '\n'
-    printf '%s' "$PW" | php -r 'echo password_hash(stream_get_contents(STDIN), PASSWORD_DEFAULT), PHP_EOL;'
-    unset PW
+## Nyt i version 4.0
 
-Indsæt resultatet i password_hash i private config.php. Lad password
-være tomt. Anvend et unikt kodeord og HTTPS. Ved en betroet reverse proxy
-der håndhæver HTTPS kan behind_https_proxy sættes til true.
+- **Flere separate slægtstræer.** Opret, omdøb, skift og kopiér hele træer.
+  Hvert træ har sin egen revision, historik, data og medieadgang.
+  Administrator tildeler adgang pr. træ; læsere og redaktører er kun
+  autoriseret til tildelte træer. Et træskift afventer, at gemning er færdig.
+  Kopiér også en enkelt persons stamdata, noter og livsbegivenheder til
+  et andet træ; kilder, relationer og foto kopieres ikke ved enkeltkopi.
+- **Personprofil med faner.** Overblik, familie, livsbegivenheder,
+  dokumentation, foto/dokumenter og forskning. Forældretyper:
+  biologisk, adoptiv, pleje, sted eller ukendt. De tidligere generiske
+  relationer migreres til ukendt, indtil brugeren selv klassificerer dem.
+- **Dokumentation pr. stamdatafelt.** Tilknyt kilde, sikkerhed og
+  begrundelse til navn, fødsel, død, sted, erhverv og alternative navne.
+- **Trævisning:** panorering på fri flade, navigationsminikort (viser
+  viewportens placering, ikke miniaturepersoner), sammenfoldning af
+  grene, op til 20 generationer i de almindelige anetavler (ca. 300
+  knuder pr. visning), PNG- og SVG-eksport, PDF via browseren.
+- **Forskningsværktøjer:** dokumentationsstatus, grundlæggende
+  Kekulé-anenumre, fælles registrerede aner og navnedubletforslag.
+  Anenumre bruger registrerede biologiske/ukendte fædre og mødre med
+  køn; alder, kilde og afvigende familieforhold bør kontrolleres manuelt.
+- **Geografisk kort:** eksisterende koordinatplot og filter plus indlejret
+  OpenStreetMap for et valgt sted, med panorering og zoom. Brugeren skal
+  aktivt vælge et sted; koordinater sendes da til OpenStreetMap.
+  Der er endnu ikke et fælles geografisk kort med samtlige markører.
+- **Drift:** migrationssystem med V4-markør, Docker-konfiguration,
+  GitHub Actions og udvidede smoke tests for træadgang, revisionskonflikt,
+  kopiering og isolering af mediefiler.
 
-## Nyt i version 3.0
+V1–V3-funktioner er bevaret: dashboard, foto/dokument/lyd/videoarkiv,
+slægtsbogsgenerator, søgning, GEDCOM, kildearkiv, forskningslog,
+personrapporter, koordinatplot, papirkurv, dubletsammenlægning,
+aktivitetslog og 50 tidligere gemninger pr. træ.
 
-- **Kontrolpanel:** personfavoritter, senest tilføjede, forskningsopgaver,
-  kommende fødselsdage (baseret på personer uden dødsdato), manglende data.
-- **Slægtstræ:** aner, efterkommere, familie, vifte og timeglastræ. Justér
-  generationer i de almindelige anetavler (op til 10, højst ca. 180 knuder).
-  Vifte 4 generationer, timeglas 3 generationer til hver side, op til
-  60 personer pr. række. Fuldskærm og SVG-eksport af grafisk træ uden fotos.
-- **Slægtsbog:** vælg udgangspunkt, familiegren, titel, forord og generationer.
-  Automatisk bog med biografier, portrætter, fakta, familie, dokumenterede
-  livsbegivenheder, kilderegister og personregister. Forhåndsvisning og
-  browserens Udskriv / Gem som PDF (op til 250 personer, 7 generationer).
-  Bogen opfinder ikke manglende oplysninger.
-- **Historisk forskningscenter:** adgang til nordiske arkiver via links.
-  Gem søgninger, arkivsignaturer, personer, forskningsresultater,
-  transskriptioner og henvisninger manuelt.
-- **Mediearkiv:** billeder, PDF, MP3, WAV, OGG, MP4 og WebM, underlagt
-  filtypekontrol og 12 MB pr. fil. Album, tags, fuldtekstsøgning i
-  metadata/transskription og lyd/videoafspilning (browserafhængige codecs).
-  En gruppefoto-fil kan knyttes til flere personer, ikke individuelle
-  ansigtsmarkeringer.
-- **Koordinatkort:** registrér bredde-/længdegrader for steder. Interaktivt
-  filter efter person og årstal, markører og forbindelseslinje for valgt
-  persons daterede begivenheder. Det er et koordinatplot uden geografisk
-  baggrund; linjer er ikke dokumenterede migrationsruter.
-  Eksterne OpenStreetMap-links åbner det rigtige kort på brugerens klik.
-  Ingen automatisk geokodning eller afsendelse af personoplysninger.
-- **Papirkurv:** gendan slettede personer og forbindelser til øvrige
-  eksisterende personer, kilder, medier og opgaver. Fjernelse fra
-  papirkurv er ikke fuldstændig sikker sletning fra historik og backup.
-- **Dubletsammenlægning:** vælg den person, der skal bevares, og den
-  dublet, der skal sammenlægges. Overfører relationer, kilder, medier,
-  begivenheder, opgaver og arkivnotater; konfliktfelter gemmes som noter.
-  Tjek altid resultatet. Gendan fra historik ved fejl.
-- **Brugerstyring og aktivitetslog:** individuelle login, redaktør/læser,
-  rollegates, log over trægemninger og kontohandlinger (1000 poster).
-- **Backup:** komplet konsistent SQLite-download og CLI-backup med
-  mulighed for daglig cron-kørsel.
+## Adgangsstyring
 
-Alle funktioner fra 1.0 og 2.0 er bevaret: grundlæggende GEDCOM,
-JSON-import/eksport, kildearkiv, forskningslog, statistik, personrapporter,
-livsbegivenheder med kildestatus, historik for 50 tidligere gemninger.
+Administrator opretter brugere under Brugere og tildeler en trærolle
+under Mine slægtstræer. Nye brugere har **ingen træadgang**, før den
+er tildelt. Global læserrolle kan aldrig få redaktørrettigheder.
+Eksisterende V3-konti bevarer deres adgang til det migrerede hovedtræ.
+
+Administrator har adgang til alle træer, konti, historik og komplet
+databasebackup. Redaktører kan ændre tildelte træer, læsere kan læse
+de tildelte træers data og mediefiler. Serveren kontrollerer træ-id
+og rolletildeling ved API- og medieforespørgsler; URL'ens træ-id i sig
+selv giver ingen adgang. Adgang fjernes ved næste request efter
+tilbagekaldelse. Kopiering af et helt træ kopierer også dets medieadgang,
+men ikke andre brugeres adgang.
+
+Alle med adgang til et træ kan se dets registrerede oplysninger, også
+levende personers data og underliggende papirkurvsdata. Ingen offentlige
+profiler eller særskilt beskyttelse pr. person. Del kun med betroede
+personer. Kontoadgang og trærettigheder er ikke det samme.
 
 ## Backup
 
-Når appen viser Gemt på serveren, kan administrator hente komplet
-SQLite-backup under Data og indstillinger. Den indeholder træ, medier,
-historik, konto-hashes og aktivitetslog og skal derfor opbevares privat.
+Administrator kan hente en komplet SQLite-backup under Data og
+indstillinger. Den indeholder alle træer, historikker, mediefiler,
+kontohashes, adgangsrettigheder og aktivitetslog. Opbevar den privat.
 
-JSON- og GEDCOM-eksport indeholder ikke uploadede filers bytes; brug
-SQLite-backup ved flytning til en anden server. GEDCOM er stadig
-grundlæggende, ikke komplet.
+JSON- og GEDCOM-eksport vedrører det aktive træ alene og indeholder
+ikke uploadede mediefilers bytes. Ved flytning af hele installationen
+brug SQLite-backup og behold config.php.
 
-### Planlagte backups (valgfri)
+Valgfri daglig backup via serverens cron (tilpas absolutte stier):
 
-Hvis din server tilbyder PHP CLI og cron, prøv først:
+    php /sti/til/slaegtsbogen/backup-cli.php
+    30 2 * * * /usr/bin/php /sti/til/slaegtsbogen/backup-cli.php
 
-    php /absolut/sti/til/slaegtsbogen-php/backup-cli.php
+De seneste 14 script-genererede backups beholdes i data/backups/.
+Cron opsættes ikke automatisk. Tag også backup uden for serveren.
+Gendannelse: stop appen, kopiér eksisterende database til et sikkert
+sted, erstat den konfigurerede databasefil med den ønskede backup,
+kontrollér skriverettigheder og genstart.
 
-Der oprettes en konsistent kopi i data/backups/. Seneste 14
-script-genererede kopier bevares. Planlæg derefter fx en daglig
-cron-opgave kl. 02.30 (tilpas absolut PHP- og projektsti):
-
-    30 2 * * * /usr/bin/php /absolut/sti/til/slaegtsbogen-php/backup-cli.php
-
-Scriptet sætter ikke automatisk cron op. Sørg for tilstrækkelig diskplads
-og en ekstra sikkerhedskopi på et sikkert sted uden for serveren.
-Gendannelse: stop appen, tag kopi af eksisterende database, erstat den
-konfigurerede databasefil med den ønskede backup, kontrollér
-skriverettigheder, start igen.
-
-Fjernede mediefiler beholdes fysisk i databasen af hensyn til historik.
-De kan fortsat optage plads. Eksisterende historik/appdata migreres
-automatisk, men selve backupplanlægningen skal sættes op af serverejeren.
-
-## Begrænsninger og test
-
-AI-assistent og automatiske arkivsøgninger er ikke inkluderet: de kræver
-eksterne tjenester og eventuelt API-nøgler. Transskriptioner kan
-registreres manuelt. Ingen MySQL/MariaDB, to-faktor, separate træer,
-indbygget kort med geografisk baggrund eller beskyttelse af specifikke
-levende personers profiler. JSON-gemninger er maks. 10 MB, medier 12 MB
-per fil, rapporter underlagt de nævnte begrænsninger.
-
-JavaScript-modeller og funktioner samt SQL til migration, historik,
-kontodeaktivering og backup er programmatisk kontrolleret. PHP er ikke
-installeret i udviklingsmiljøet; serverens PHP-runtime og den visuelle
-brugerflade er derfor ikke blevet testet end-to-end. Test på egen
-testinstallation før du opgraderer en vigtig database. Dette er ikke en
-uafhængigt sikkerhedsrevideret hostingløsning.
-
-## Lokal test
-
-På egen maskine: ændr require_https=false midlertidigt i config.php
-i en testkopi. Start PHP fra projektmappen:
-
-    php -S 127.0.0.1:8080 -t public
-
-Åbn http://127.0.0.1:8080. Skift require_https tilbage til true ved
-offentlig hosting.
+Slettede mediefiler beholdes fysisk til historikken. Papirkurv og gamle
+backups kan fortsat indeholde tidligere personoplysninger.
 
 ## GitHub
 
-Udpak kildekodepakken, og læg **indholdet** af mappen i roden af dit
-GitHub-repository. Inkludér de skjulte mapper/filer (bl.a. .github og
-.gitignore). Vælg privat repository, hvis du ønsker at holde kildekoden
-privat; uanset synlighed skal familieoplysninger og adgangskoder aldrig
-uploades. GitHub Pages kan ikke afvikle PHP; installér appen på en
-PHP-kompatibel server.
-
-Eksempel med Git, fra den udpakkede projektmappe, efter at du har oprettet
-et tomt repository:
+Udpak pakken i en mappe, og upload dens indhold, inklusive .gitignore
+og .github. Repositoryet indeholder ingen privat config.php eller data.
+GitHub Pages kan ikke afvikle PHP; installér på en PHP-server.
 
     git init
     git add .
     git status
-    git commit -m "Slægtsbogen 3.0"
+    git commit -m "Slægtsbogen 4.0"
     git branch -M main
     git remote add origin https://github.com/DIT-BRUGERNAVN/DIT-REPOSITORY.git
     git push -u origin main
 
-Kontrollér git status før commit. .gitignore beskytter ikke filer, der
-allerede er blevet commit'et. Del kun kildekoden, ikke en eksisterende
-installation eller dens database. Den private config.php oprettes på
-webserveren; config.example.php er beregnet til repository'et.
+Kontrollér git status før commit. .gitignore beskytter ikke filer,
+der allerede har været commit'et. Ingen open source-licens er valgt;
+ejeren kan selv vælge den ønskede licens.
 
-### Tests
+## Test og begrænsninger
 
-GitHub Actions-workflowet .github/workflows/ci.yml er klar til at køre
-PHP-syntakskontrol, JavaScript-syntakskontrol og en serverbaseret smoke
-test på PHP 8.2, 8.3 og 8.4 ved push og pull request. Testen bruger en
-midlertidig kopi, en tilfældig adgangskode og fiktive testdata; den rører
-ikke ved en eksisterende installation.
-
-Kør lokalt, hvis PHP med pdo_sqlite/fileinfo, Node.js og Python 3 er
-tilgængelige:
+GitHub Actions kører PHP 8.2, 8.3 og 8.4 med pdo_sqlite/fileinfo, PHP/JS
+syntax checks og smoke test. Testen bruger fiktive data og en isoleret
+midlertidig database. Lokalt:
 
     find . -name '*.php' -print0 | xargs -0 -n1 php -l
     node --check public/app.js
     node --check public/v2.js
     node --check public/v3.js
+    node --check public/v4.js
     python3 tests/smoke.py
 
-Der er bevidst ikke valgt en åben kildekodelicens. Repositoryets ejer
-skal selv beslutte, hvilken licens der eventuelt skal tilføjes.
+JavaScript-model og SQL-scenarier er testet i udviklingsmiljøet.
+PHP-runtime, Docker og visuel browsertest har ikke kunnet køres her.
+GitHub-workflow er inkluderet, men endnu ikke kørt. Afprøv derfor
+på en testinstallation før opgradering af en vigtig database.
+Appen er ikke uafhængigt sikkerhedsrevideret.
+
+Begrænsninger: én SQLite-database, ingen MySQL/MariaDB, to-faktor,
+AI, automatiske arkivsøgninger, automatisk geokodning, fuld
+GEDCOM-standard, avanceret sammenlægning af hele træer, familieportal
+eller offline synkronisering. Trægemning maks. 10 MB per træ,
+mediefiler 12 MB per fil. Større træer kan kræve optimering.
