@@ -7,6 +7,9 @@ function fail_page(string $message, int $code = 503): never {
     echo '<!doctype html><html lang="da"><meta charset="utf-8"><title>Slægtsbogen</title><h1>Slægtsbogen</h1><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p></html>';
     exit;
 }
+if (!is_file(__DIR__ . '/config.php')) {
+    fail_page('Slægtsbogen er ikke konfigureret. Kopiér config.example.php til config.php, og vælg en unik administratoradgangskode. Se README.md.');
+}
 $config = require __DIR__ . '/config.php';
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($config['behind_https_proxy'] ?? false);
 header('Cache-Control: no-store, private');
@@ -42,6 +45,8 @@ try {
     $db->exec('CREATE TABLE IF NOT EXISTS tree_history (revision INTEGER PRIMARY KEY, saved_at TEXT NOT NULL, payload TEXT NOT NULL)');
     $db->exec("CREATE TRIGGER IF NOT EXISTS tree_history_before_update BEFORE UPDATE OF payload ON tree BEGIN INSERT OR IGNORE INTO tree_history(revision,saved_at,payload) VALUES(OLD.revision,datetime('now'),OLD.payload); DELETE FROM tree_history WHERE revision NOT IN (SELECT revision FROM tree_history ORDER BY revision DESC LIMIT 50); END");
     $db->exec('CREATE TABLE IF NOT EXISTS media_files (id TEXT PRIMARY KEY, filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, content BLOB NOT NULL, created TEXT NOT NULL)');
+    $db->exec("CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('editor','reader')), enabled INTEGER NOT NULL DEFAULT 1, generation INTEGER NOT NULL DEFAULT 1)");
+    $db->exec('CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, activity TEXT NOT NULL, revision INTEGER, created TEXT NOT NULL)');
     $initial = json_encode(['demo'=>false,'people'=>[],'sources'=>[],'root'=>''], JSON_THROW_ON_ERROR);
     $stmt = $db->prepare('INSERT OR IGNORE INTO tree(id,revision,payload) VALUES(1,0,?)');
     $stmt->execute([$initial]);
@@ -61,10 +66,32 @@ if (isset($_SESSION['last_activity']) && time() - (int) $_SESSION['last_activity
     session_regenerate_id(true);
 }
 $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
-if (!empty($_SESSION['authenticated'])) $_SESSION['last_activity'] = time();
+if (!empty($_SESSION['authenticated'])) {
+    // Older single-password sessions are treated as the original owner.
+    $username = $_SESSION['username'] ?? 'admin';
+    if ($username !== 'admin') {
+        $q = $db->prepare('SELECT role,enabled,generation FROM users WHERE username=?');
+        $q->execute([$username]); $account=$q->fetch();
+        if (!$account || !(int)$account['enabled'] || (int)$account['generation'] !== (int)($_SESSION['generation'] ?? 0)) {
+            $_SESSION=[]; session_regenerate_id(true); $_SESSION['csrf']=bin2hex(random_bytes(32));
+        } else $_SESSION['role']=$account['role'];
+    } else {
+        $_SESSION['username']='admin'; $_SESSION['role']='admin';
+    }
+    if (!empty($_SESSION['authenticated'])) $_SESSION['last_activity']=time();
+}
 
 function csrf_valid(?string $token): bool {
     return is_string($token) && hash_equals($_SESSION['csrf'] ?? '', $token);
 }
 function authenticated(): bool { return !empty($_SESSION['authenticated']); }
 function e(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
+
+function current_role(): string {return authenticated() ? ($_SESSION['role'] ?? 'admin') : '';}
+function can_edit(): bool {return in_array(current_role(),['admin','editor'],true);}
+function is_admin(): bool {return current_role()==='admin';}
+function audit(PDO $db,string $username,string $activity,?int $revision=null): void {
+    $q=$db->prepare("INSERT INTO audit_log(username,activity,revision,created) VALUES(?,?,?,datetime('now'))");
+    $q->execute([$username,$activity,$revision]);
+    $db->exec('DELETE FROM audit_log WHERE id NOT IN (SELECT id FROM audit_log ORDER BY id DESC LIMIT 1000)');
+}

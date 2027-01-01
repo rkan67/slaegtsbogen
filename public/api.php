@@ -12,6 +12,9 @@ if (!authenticated()) response(['error'=>'Du er ikke logget ind.'], 401);
 $method = $_SERVER['REQUEST_METHOD'];
 if ($method !== 'GET' && $method !== 'POST') response(['error'=>'Metoden er ikke understøttet.'],405);
 if ($method === 'POST' && !csrf_valid($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) response(['error'=>'Ugyldigt sikkerhedstoken. Genindlæs siden.'],403);
+$role=current_role();$username=$_SESSION['username'];
+if ($method==='POST' && !can_edit()) response(['error'=>'Du har kun læseadgang.'],403);
+if ((isset($_GET['history']) || isset($_GET['snapshot']) || isset($_GET['audit'])) && !is_admin()) response(['error'=>'Kun administrator.'],403);
 session_write_close();
 
 function valid_string(mixed $v, int $max=100000): bool {
@@ -75,11 +78,28 @@ function valid_tree(mixed $tree): bool {
             } elseif ($entry['person']!=='' && !isset($ids[$entry['person']])) return false;
         }
     }
+    // V3 fields are optional, but validated for shape and size.
+    foreach (['favorites','archives','coordinates','trash'] as $k) {
+        if (isset($tree[$k]) && (!is_array($tree[$k]) || !array_is_list($tree[$k]) || count($tree[$k])>10000)) return false;
+    }
+    foreach ($tree['favorites'] ?? [] as $id) if (!is_string($id) || !isset($ids[$id])) return false;
+    foreach ($tree['archives'] ?? [] as $a) {
+        if (!is_array($a)) return false;
+        foreach (['id','title','url','person','date','query','result','transcript'] as $k) if (!valid_string($a[$k]??null)) return false;
+        if ($a['person']!=='' && !isset($ids[$a['person']])) return false;
+    }
+    foreach ($tree['coordinates'] ?? [] as $c) {
+        if (!is_array($c) || !valid_string($c['place']??null,500) || !is_numeric($c['lat']??null) || !is_numeric($c['lon']??null) ||
+           abs((float)$c['lat'])>90 || abs((float)$c['lon'])>180) return false;
+    }
+    foreach ($tree['media'] ?? [] as $m) foreach (['album','tags','transcript'] as $k) if (isset($m[$k]) && !valid_string($m[$k])) return false;
+    foreach ($tree['people'] as $p) if (isset($p['created']) && !valid_string($p['created'],50)) return false;
     return true;
 }
 
 try {
     if ($method==='GET') {
+        if (isset($_GET['audit'])) response(['audit'=>$db->query('SELECT username,activity,revision,created FROM audit_log ORDER BY id DESC LIMIT 200')->fetchAll()]);
         if (isset($_GET['history'])) {
             $rows=$db->query('SELECT revision,saved_at,length(payload) AS size FROM tree_history ORDER BY revision DESC')->fetchAll();
             response(['history'=>$rows]);
@@ -102,11 +122,14 @@ try {
     try { $incoming=json_decode($raw,true,512,JSON_THROW_ON_ERROR); }
     catch (JsonException $ex) { response(['error'=>'Ugyldig JSON.'],400); }
     if (!is_array($incoming) || !is_int($incoming['revision'] ?? null) || $incoming['revision']<0 || !valid_tree($incoming['tree'] ?? null)) response(['error'=>'Slægtsdata har et ugyldigt format.'],422);
+    $db->beginTransaction();
     $stmt=$db->prepare('UPDATE tree SET revision=revision+1, payload=? WHERE id=1 AND revision=?');
     $stmt->execute([json_encode($incoming['tree'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$incoming['revision']]);
-    if ($stmt->rowCount()!==1) response(['error'=>'Træet er ændret fra en anden fane eller enhed. Eksportér dine ændringer, og genindlæs.'],409);
+    if ($stmt->rowCount()!==1) { $db->rollBack(); response(['error'=>'Træet er ændret fra en anden fane eller enhed. Eksportér dine ændringer, og genindlæs.'],409); }
+    audit($db,$username,'Træ gemt',$incoming['revision']+1); $db->commit();
     response(['revision'=>$incoming['revision']+1]);
 } catch(Throwable $ex) {
+    if ($db->inTransaction()) $db->rollBack();
     error_log('Slægtsbogen API: '.$ex->getMessage());
     response(['error'=>'Serveren kunne ikke læse eller gemme slægtstræet.'],500);
 }

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../bootstrap.php';
-if (!authenticated() || $_SERVER['REQUEST_METHOD']!=='POST' || !csrf_valid(is_string($_POST['csrf']??null)?$_POST['csrf']:null)) fail_page('Adgang nægtet.',403);
+if (!is_admin() || $_SERVER['REQUEST_METHOD']!=='POST' || !csrf_valid(is_string($_POST['csrf']??null)?$_POST['csrf']:null)) fail_page('Adgang nægtet.',403);
 session_write_close();
 $tmp=tempnam($dbDirectory,'backup-');
 if ($tmp===false || dirname($tmp)!==$dbDirectory) fail_page('Kunne ikke oprette backup.');
