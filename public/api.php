@@ -48,11 +48,50 @@ function valid_tree(mixed $tree): bool {
         if ($s['id']==='' || trim($s['title'])==='' || isset($sourceIds[$s['id']]) || ($s['person']!=='' && !isset($ids[$s['person']]))) return false;
         $sourceIds[$s['id']]=true;
     }
+    // V2 data is optional for compatibility with V1 backups.
+    foreach ($people as $p) {
+        foreach (['birthName','alias','portrait'] as $k) if (isset($p[$k]) && !valid_string($p[$k], 500)) return false;
+        if (isset($p['events'])) {
+            if (!is_array($p['events']) || !array_is_list($p['events']) || count($p['events']) > 1000) return false;
+            foreach ($p['events'] as $ev) {
+                if (!is_array($ev)) return false;
+                foreach (['id','type','date','place','notes','source','certainty'] as $k) if (!valid_string($ev[$k] ?? null)) return false;
+            }
+        }
+    }
+    foreach (['media','tasks'] as $list) {
+        if (!isset($tree[$list])) continue;
+        if (!is_array($tree[$list]) || !array_is_list($tree[$list]) || count($tree[$list])>10000) return false;
+        $seen=[];
+        foreach ($tree[$list] as $entry) {
+            if (!is_array($entry)) return false;
+            $keys=$list==='media'?['id','title','notes','filename','mime','date']:['id','title','notes','person','status','date'];
+            foreach ($keys as $k) if (!valid_string($entry[$k] ?? null)) return false;
+            if ($entry['id']==='' || isset($seen[$entry['id']]) || trim($entry['title'])==='') return false;
+            $seen[$entry['id']]=true;
+            if ($list==='media') {
+                if (!preg_match('/^[a-f0-9]{32}$/D',$entry['id']) || !is_array($entry['people'] ?? null) || !array_is_list($entry['people'])) return false;
+                foreach ($entry['people'] as $person) if (!is_string($person) || !isset($ids[$person])) return false;
+            } elseif ($entry['person']!=='' && !isset($ids[$entry['person']])) return false;
+        }
+    }
     return true;
 }
 
 try {
     if ($method==='GET') {
+        if (isset($_GET['history'])) {
+            $rows=$db->query('SELECT revision,saved_at,length(payload) AS size FROM tree_history ORDER BY revision DESC')->fetchAll();
+            response(['history'=>$rows]);
+        }
+        if (isset($_GET['snapshot'])) {
+            $rev=filter_var($_GET['snapshot'],FILTER_VALIDATE_INT);
+            if ($rev===false || $rev<0) response(['error'=>'Ugyldigt versionsnummer.'],400);
+            $stmt=$db->prepare('SELECT payload FROM tree_history WHERE revision=?');
+            $stmt->execute([$rev]); $row=$stmt->fetch();
+            if (!$row) response(['error'=>'Versionen findes ikke længere.'],404);
+            response(['tree'=>json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR)]);
+        }
         $row=$db->query('SELECT revision,payload FROM tree WHERE id=1')->fetch();
         response(['revision'=>(int)$row['revision'],'tree'=>json_decode($row['payload'],true,512,JSON_THROW_ON_ERROR)]);
     }

@@ -1,146 +1,151 @@
-# Slægtsbogen – version 1.0, PHP-udgave
+# Slægtsbogen 2.0 – selvhostet PHP-udgave
 
-Dansk, selvhostet slægtsforskningsapp. Appen er bygget som PHP, SQLite,
-HTML, CSS og almindelig JavaScript. Der kræves hverken Node.js,
-Composer, MySQL, abonnement eller eksterne API-nøgler.
+Dansk slægtsforskningsprogram. Ingen abonnement, Composer, Node.js eller
+eksterne API-nøgler er nødvendige. Alle oplysninger og mediefiler gemmes
+privat på din egen server.
 
-## Krav
+## Opdatering fra version 1.0 – BEVAR DINE DATA
 
-- PHP 8.2 eller nyere med PDO og pdo_sqlite aktiveret.
-- En webserver, der kan køre PHP (fx Apache eller nginx med PHP-FPM).
-- HTTPS på domænet.
-- En privat mappe, som PHP kan skrive til, uden for webstedets offentlige
-  dokumentrod.
-- En moderne browser med JavaScript.
+1. Tag sikkerhedskopi af den eksisterende installation og database
+   (især data/slaegtsbogen.sqlite). Stop midlertidigt adgang til appen
+   under udskiftningen. Tag eventuelt også en JSON-sikkerhedskopi.
+2. Udpak den nye ZIP. Kopiér den nye bootstrap.php og samtlige nye filer
+   i public/ til de tilsvarende placeringer i din eksisterende installation.
+3. **Behold din eksisterende config.php og data/-mappe.** Overskriv ikke
+   databasen, adgangskodeindstillinger eller dine egne serverindstillinger.
+4. Åbn appen og log ind. De nye tabeller oprettes automatisk, mens dit
+   gamle træ, kilder, revisionsnummer og adgangskode bevares.
+5. Hvis du oplever cacheproblemer, genindlæs siden med Ctrl+F5.
+   Kontrollér træ og kilder før du erstatter den gamle sikkerhedskopi.
 
-## Installation på din egen server
+Den konfigurerede helt nye installation i ZIP-filen har også den tidligere
+selvvalgte adgangskode indlagt som bcrypt-hash. Der er ingen klartekst-
+adgangskode i pakken.
 
-### 1. Pak ZIP-filen ud
+## Ny installation
 
-Mappen indeholder:
+### Serverkrav
+
+- PHP 8.2 eller nyere, PDO og pdo_sqlite.
+- fileinfo til filupload; SQLite 3.27+ til komplet databasebackup.
+- Apache eller nginx med PHP-FPM, eller anden PHP-kompatibel webserver.
+- HTTPS og en moderne browser med JavaScript.
+- PHP skal kunne skrive til den private data/-mappe.
+- Ved upload af 12 MB: sæt PHP upload_max_filesize til mindst 12M og
+  post_max_size til mindst 14M (serveren kan have lavere grænser).
+  Anbefalet memory_limit på mindst 128M.
+
+Struktur:
 
     slaegtsbogen-php/
         config.php
         bootstrap.php
         README.md
-        data/
-        public/
+        data/                 <- privat database, oprettes ved første besøg
+        public/               <- eneste offentlige dokumentrod
             index.php
             api.php
+            media.php
+            backup.php
             app.js
+            v2.js
             style.css
 
-Konfigurer din webserver eller dit subdomæne til at bruge
-`slaegtsbogen-php/public/` som dokumentrod (DocumentRoot).
+1. Upload mappen til serveren.
+2. Sæt domænets dokumentrod til slaegtsbogen-php/public/.
+3. Kontrollér config.php og skriverettigheder til data/. Giv ikke 777.
+4. Besøg dit domæne via HTTPS, og log ind. Adgangskoden er konfigureret.
 
-På almindelig delt hosting kan du placere config.php, bootstrap.php og
-data/ i en privat mappe og bruge public/ som domænets dokumentrod.
-Hvis hosten ikke tillader at ændre dokumentroden, kan public/-filerne
-placeres i den offentlige mappe (fx public_html/), mens config.php,
-bootstrap.php og data/ placeres direkte i mappen ovenover. De to PHP-filer
-i public/ forventer nemlig bootstrap.php én mappe over sig. Bevar samme
-relative struktur.
+På delt hosting kan public/-filerne placeres direkte i public_html/,
+mens bootstrap.php, config.php og data/ placeres én mappe over
+public_html/. Bevar de relative placeringer. **Kun public/-filerne må
+være webtilgængelige.** Appen afviser installationsplaceringer, hvor
+konfigurationen eller databasen ligger under dokumentroden.
 
-**Vigtigt:** upload ikke hele pakken til en offentligt tilgængelig
-mappe. Kun indholdet af public/ må være webtilgængeligt. Appen afviser
-installationer, hvor den private mappe eller databasen ligger under
-webserverens dokumentrod.
+## Adgangskode
 
-### 2. Vælg din adgangskode
-
-Åbn den private config.php. Udfyld enten password_hash eller password.
-Der er ingen standardadgangskode.
-
-Anbefalet: generér et PHP-adgangskodehash lokalt eller på serveren. Hvis
-du har kommandolinjeadgang (Bash), kan du gøre det uden at skrive
-adgangskoden i kommandohistorikken:
+Den valgte adgangskode er allerede gemt som hash i config.php.
+Hvis du en dag vil ændre den, kan du generere et nyt hash via Bash:
 
     read -r -s -p "Vælg adgangskode: " PW; printf '\n'
     printf '%s' "$PW" | php -r 'echo password_hash(stream_get_contents(STDIN), PASSWORD_DEFAULT), PHP_EOL;'
     unset PW
 
-Kopier det resulterende hash (inklusive alle dollartegn) ind mellem
-enkeltanførselstegnene i password_hash i config.php. Lad password være
-tomt.
+Indsæt resultatet i password_hash i config.php. Lad password være tomt.
+Et unikt, langt kodeord anbefales. Brug aldrig en adgangskode fra en
+anden tjeneste. Behold require_https=true på internetvendte servere.
+Hvis en betroet reverse proxy håndhæver HTTPS, kan behind_https_proxy
+eventuelt sættes til true.
 
-Hvis din hosting ikke tilbyder en PHP-kommandolinje, kan du i stedet
-udfylde password i den private config.php med en unik adgangskode på
-mindst 16 tegn. Brug et hash, når du har mulighed for det. Beskyt
-config.php mod andre serverbrugere (fx 600, hvis PHP kører som ejeren).
+## Nyt i version 2.0
 
-Eksempel (brug din egen, ikke en eksempeladgangskode):
+- **Personprofiler:** fødselsnavne, alternative navne, portrætter, mange
+  livsbegivenheder (dåb, vielse, bopæl, begravelse osv.) med dato, sted,
+  kildehenvisning og dokumentationssikkerhed.
+- **Slægtstræ:** aner, efterkommere, familieoversigt og cirkulær vifte
+  (4 generationer, maksimalt to forældre pr. person i viften). Zoom.
+  Hovedpersonen kan angives eksplicit i personprofilen.
+- **Foto- og dokumentarkiv:** JPG, PNG, GIF, WebP og PDF op til 12 MB per
+  fil. Flere personer kan tilknyttes ét dokument; billeder kan vises
+  som profilportræt. PDF downloades, så indlejret indhold ikke køres.
+- **Forskningslog:** opgaver med status, dato, person og resultater.
+  Forskningstjek finder mulige dubletter, manglende forældre og
+  fødselsår samt enkelte tidsmæssige uoverensstemmelser.
+- **Statistik:** fødselsårhundreder, hyppige fødesteder og efternavne,
+  gennemsnitlig levealder (beregnet ud fra registrerede årstal).
+- **Slægtskabsfinder:** korteste registrerede forbindelsesvej via
+  forældre, børn og partnere; ikke en automatisk juridisk slægtskabsbetegnelse.
+- **Steder:** geografisk register med eksterne kortlinks. Ved klik
+  sendes stednavnet til OpenStreetMap; ingen personoplysninger sendes
+  automatisk. Ingen automatisk geokodning eller indbygget geografisk kort.
+- **Udskriv / PDF:** personrapporter, generationslister og statistik via
+  browserens dialog (vælg Gem som PDF). Generationslister op til 7.
+- **Historik:** de seneste 50 tidligere gemte træversioner kan gendannes.
+  Den nuværende version gemmes også ved gendannelse.
+- **Backup:** komplet konsistent SQLite-download med mediefiler og
+  historik. JSON-backup og grundlæggende GEDCOM er fortsat tilgængelige.
 
-    'password_hash' => '',
-    'password' => 'DIN-UNIKKE-LANGE-ADGANGSKODE',
+## Backup og gendannelse
 
-Behold require_https = true på internettet. Hvis din egen reverse proxy
-terminerer TLS, skal du sikre at almindelig HTTP ikke er offentligt
-tilgængelig og derefter evt. sætte behind_https_proxy = true.
+JSON er et portabelt format til træ, kilder, forskningslog og
+mediereferencer. Selve uploadede filer følger IKKE med i JSON eller
+GEDCOM. Brug komplet SQLite-backup til at bevare hele arkivet. Filen
+indeholder alle følsomme familieoplysninger; opbevar den privat.
 
-### 3. Rettigheder
+Under Data og indstillinger: vælg Hent komplet SQLite-backup, når
+appens status viser, at data er gemt. Download kræver login, CSRF-token
+og SQLite VACUUM INTO. Ved gendannelse på serveren: stop adgang til
+appen, gem eksisterende database som kopi, erstat den konfigurerede
+databasefil med din backup, kontrollér skriverettigheder, start igen.
 
-PHP-processen skal kunne oprette og skrive SQLite-filen i data/.
-Giv PHP-brugeren de nødvendige skriverettigheder (typisk 700 for mappen,
-hvis PHP kører som ejeren). Giv ikke mappen 777-rettigheder.
-Appen opretter databasen automatisk ved første besøg.
-
-### 4. Åbn appen
-
-Besøg dit domæne via HTTPS, log ind og vælg Ny person. Træet er tomt fra
-start. Under Data og indstillinger kan du indlæse et fiktivt eksempeltræ.
-
-## Lokal test (uden HTTPS)
-
-Kun til udvikling på egen maskine: vælg en adgangskode i config.php,
-sæt require_https til false og kør i projektmappen:
-
-    php -S 127.0.0.1:8080 -t public
-
-Åbn http://127.0.0.1:8080 i browseren. Skift require_https tilbage til
-true før installation på internettet.
-
-## Funktioner
-
-- Interaktiv visning af aner og efterkommere, zoom og personvalg.
-- Personprofiler med livsdatoer, fødesteder, dødssted, erhverv og noter.
-- Opret og fjern relationer (forælder, barn, partner).
-- Søgning, tidslinje og kildearkiv med personhenvisninger og links.
-- GEDCOM 5.5.1: grundlæggende import og eksport af personer, familier,
-  fødsler, dødsfald og nogle noter. Ikke en fuld GEDCOM-implementering;
-  fx overføres kilder, medier og avancerede relationstyper ikke komplet.
-- JSON-import og -eksport til sikkerhedskopi af hele appens datasæt.
-- Automatisk serverlagring med revisionskontrol, som afviser
-  overskrivning ved samtidige ændringer fra forskellige faner/enheder.
-- Adgangskode, session, CSRF-beskyttelse, begrænsning af loginforsøg,
-  og servervalidering af gemte data.
-
-## Daglig brug og sikkerhedskopi
-
-Appen viser, når ændringerne er gemt på serveren. Vent på bekræftelsen
-før du lukker siden. Ved konflikt skal du først eksportere ændringerne
-som JSON og derefter genindlæse. En import erstatter hele det eksisterende
-træ og beder om bekræftelse; den fletter ikke træer.
-
-Tag jævnligt en JSON-sikkerhedskopi via Data og indstillinger. Du kan
-også tage en SQLite-konsistent serverbackup af data/slaegtsbogen.sqlite
-(med SQLite-backupværktøjet eller når appen ikke skriver). Opbevar
-sikkerhedskopier privat.
-
-For at migrere fra den tidligere browserbaserede version:
-Åbn den tidligere app, eksportér JSON under Data og indstillinger, og
-importér filen i denne PHP-udgave. Dine eksisterende data følger ikke
-automatisk med ZIP-filen.
+Når et medie fjernes fra arkivet, beholdes den bagvedliggende fil i
+databasen, så historiske træversioner kan genfinde den. Gamle, fjernede
+mediefiler optager derfor fortsat diskplads. En JSON-import på en ny
+server skaber ikke de manglende mediefiler. Brug komplet SQLite-backup.
 
 ## Begrænsninger
 
-Første udgave har én fælles adgangskode og ét slægtstræ, ikke individuelle
-brugerkonti eller forskellige adgangsniveauer.
-Der er ikke upload af fotografier/dokumentfiler, automatiske arkivsøgninger,
-AI, eller understøttelse af fuld GEDCOM-specifikation. Kilder kan gemmes
-som henvisninger og links. Maksimalt 10 MB per servergemning; store træer
-kan kræve optimering. Trævisningen viser op til 7 generationer/ca. 140
-knuder ad gangen.
+Én privat adgangskode og ét træ. Ingen delte konti, avancerede roller,
+to-faktor, automatisk planlagt backup, indbyggede geografiske kort,
+automatisk arkivopslag eller AI-assistent endnu. GEDCOM-udveksling er
+grundlæggende; avancerede oplysninger, mediefiler og kilder overføres
+ikke komplet. Trævisningen har grænser på ca. 140 knuder/7 generationer,
+viftevisningen 4 generationer; data bevares uanset visningsgrænsen.
+SQLite-historik gemmer hele træet pr. revision, op til 50 versioner;
+store træer og filer kan kræve mere serverplads. Maks. 10 MB per
+trægemning, 12 MB per mediefil (underlagt PHP/servergrænser).
 
-Brug HTTPS, hold PHP og serveren opdaterede, og del ikke levende
-personers følsomme oplysninger uden tilladelse. Dette er en første
-version, ikke en uafhængigt sikkerhedsrevideret hostingløsning.
+JavaScript-logik og migrations-/backup-SQL er kontrolleret programmatisk.
+PHP-runtime og end-to-end browsertest har ikke kunnet køres i dette miljø,
+så test gerne på et ikke-produktionsmiljø før opgradering. Dette er ikke
+en uafhængigt sikkerhedsrevideret hostingløsning. Hold serveren opdateret.
+
+## Lokal test
+
+På egen maskine: sæt midlertidigt require_https=false i en testkopis
+config.php og kør i projektmappen:
+
+    php -S 127.0.0.1:8080 -t public
+
+Besøg http://127.0.0.1:8080. Skift require_https tilbage til true ved
+offentlig hosting.
